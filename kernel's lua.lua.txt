@@ -1,0 +1,1998 @@
+-- this was left open-src on purpose, yall can use my code if u want but please give me the credit
+
+local tab = menu.new_tab("kernel's lua", "rbxassetid://134031444146997")
+local nav = tab:new_section("modules", "Right")
+local page_dd = nav:new_combobox("page", { "main", "visuals", "rage", "chat" }, "main")
+
+local user = "player"
+pcall(function() user = game:GetService("Players").LocalPlayer.Name end)
+
+local rgb = Color3.fromRGB
+local states = { "shared", "standing", "walking", "slow-walking", "crouching", "in air" }
+
+local head = {
+  { k = "aa_on", n = "enabled", t = "b", d = false },
+  { k = "aa_state", n = "state", t = "c", o = states, d = "shared" },
+}
+
+local vlist = {
+  { k = "pred", n = "enabled", t = "b", d = false },
+  { k = "ms", n = "predict time", t = "s", lo = 1, hi = 400, d = 200, u = "ms" },
+  { k = "lat", n = "add latency", t = "b", d = false },
+  { k = "apiv", n = "api velocity", t = "b", d = true },
+  { k = "curve", n = "air curve", t = "s", lo = 0, hi = 100, d = 60, u = "%" },
+  { k = "smooth", n = "box smoothing", t = "s", lo = 0, hi = 30, d = 14, u = "" },
+  { k = "vcap", n = "draw rate cap", t = "s", lo = 30, hi = 240, d = 90, u = "hz" },
+  { k = "r_on", n = "enabled", t = "b", d = false },
+  { k = "r_mode", n = "mode", t = "c", o = { "mode 1", "mode 2" }, d = "mode 1" },
+  { k = "r_col", n = "accent color", t = "p", d = rgb(232, 160, 168) },
+  { k = "r_size", n = "size", t = "s", lo = 50, hi = 200, d = 100, u = "%" },
+  { k = "r_drift", n = "drift speed (mode 1)", t = "s", lo = 0, hi = 40, d = 6, u = "px/s" },
+  { k = "r_any", n = "any enemy death = kill", t = "b", d = false },
+}
+
+local alist = {
+  { k = "sh", n = "shared", t = "b", d = true, g = "s" },
+  { k = "pitch", n = "pitch", t = "c", o = { "Down", "Up", "Zero", "Disabled" }, d = "Down", g = "r" },
+  { k = "yaw", n = "yaw offset", t = "s", lo = -180, hi = 180, d = 180, u = "°", g = "r" },
+  { k = "mod", n = "yaw modifier", t = "c", o = { "Disabled", "Spin", "Random", "Center", "3-Way", "5-Way", "Sway" }, d = "Disabled", g = "r" },
+  { k = "amt", n = "modifier amount", t = "s", lo = 0, hi = 180, d = 30, u = "°", g = "r" },
+  { k = "body", n = "body yaw", t = "b", d = true, g = "r" },
+  { k = "inv", n = "inverter", t = "c", o = { "left", "right", "jitter", "random" }, d = "left", g = "r" },
+  { k = "lim_l", n = "desync limit left", t = "s", lo = 0, hi = 84, d = 58, u = "°", g = "r" },
+  { k = "lim_r", n = "desync limit right", t = "s", lo = 0, hi = 84, d = 58, u = "°", g = "r" },
+  { k = "lim_rnd", n = "randomize desync limit", t = "b", d = true, g = "r" },
+  { k = "up_fix", n = "level pitch when aiming up", t = "b", d = true, g = "r" },
+  { k = "lag", n = "fake lag", t = "b", d = true, g = "r" },
+  { k = "lag_t", n = "fake lag limit", t = "s", lo = 0, hi = 14, d = 6, u = "t", g = "r" },
+  { k = "lag_v", n = "fake lag variability", t = "s", lo = 0, hi = 100, d = 0, u = "%", g = "r" },
+  { k = "def", n = "enabled", t = "b", d = false, g = "r" },
+  { k = "d_trig", n = "defensive trigger", t = "c", o = { "interval", "after shot", "always" }, d = "interval", g = "d" },
+  { k = "d_pitch", n = "defensive pitch", t = "c", o = { "Up", "Down", "Zero", "Jitter" }, d = "Up", g = "d" },
+  { k = "d_yaw", n = "defensive yaw", t = "c", o = { "flick", "spin", "random", "sway" }, d = "flick", g = "d" },
+  { k = "d_amt", n = "defensive yaw amount", t = "s", lo = 0, hi = 180, d = 140, u = "°", g = "d" },
+  { k = "d_dur", n = "burst duration", t = "s", lo = 1, hi = 14, d = 4, u = "t", g = "d" },
+  { k = "d_int", n = "burst interval", t = "s", lo = 100, hi = 2000, d = 600, u = "ms", g = "d" },
+  { k = "d_shift", n = "shift ticks", t = "s", lo = 0, hi = 14, d = 14, u = "t", g = "d" },
+  { k = "d_des", n = "flip desync (84°)", t = "b", d = true, g = "d" },
+  { k = "d_rand", n = "randomize bursts", t = "b", d = true, g = "d" },
+  { k = "d_lag", n = "force fake lag in burst", t = "b", d = true, g = "d" },
+  { k = "d_lag_t", n = "burst fake lag", t = "s", lo = 1, hi = 14, d = 14, u = "t", g = "d" },
+  { k = "d_unch", n = "unchoke after burst", t = "b", d = true, g = "d" },
+}
+
+local rlist = {
+  { k = "rs_on", n = "enabled", t = "b", d = false },
+  { k = "rs_pre", n = "pre-resolve unseen", t = "b", d = true },
+  { k = "rs_dec", n = "decompose jitter", t = "b", d = true },
+  { k = "rs_lead", n = "tick lead", t = "s", lo = 0, hi = 8, d = 1, u = "t" },
+  { k = "rs_baim", n = "baim after misses", t = "s", lo = 0, hi = 5, d = 3, u = " misses" },
+  { k = "rs_safe", n = "safe point on random jitter", t = "b", d = false },
+  { k = "rs_ind", n = "indicator", t = "b", d = true },
+  { k = "rs_lim", n = "limit targets", t = "b", d = false },
+  { k = "rs_max", n = "max targets", t = "s", lo = 1, hi = 8, d = 3, u = "" },
+}
+
+local cfg = {}
+for _, l in ipairs({ head, vlist, rlist }) do
+  for _, r in ipairs(l) do cfg[r.k] = r.d end
+end
+
+local aas = {}
+for _, n in ipairs(states) do
+  aas[n] = {}
+  for _, r in ipairs(alist) do aas[n][r.k] = r.d end
+end
+
+local ed, loaded, box = {}, nil, nil
+
+local function enc(v)
+  if type(v) == "string" then
+    return '"' .. v:gsub("%c", ""):gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
+  end
+  return tostring(v)
+end
+
+local function col_str(c)
+  local ok, s = pcall(function()
+    return ("[%d,%d,%d]"):format(math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+  end)
+  return ok and s or "[232,160,168]"
+end
+
+local function obj(list, src, extra)
+  local p = {}
+  for _, r in ipairs(list) do
+    local v = src[r.k]
+    if v ~= nil then p[#p + 1] = '"' .. r.k .. '":' .. (r.t == "p" and col_str(v) or enc(v)) end
+  end
+  if extra then p[#p + 1] = extra end
+  return "{" .. table.concat(p, ",") .. "}"
+end
+
+local function check(r, v)
+  if r.t == "b" then
+    if type(v) == "boolean" then return v end
+  elseif r.t == "s" then
+    if type(v) == "number" and v == v then return math.clamp(math.floor(v + 0.5), r.lo, r.hi) end
+  else
+    for _, o in ipairs(r.o) do
+      if o == v then return v end
+    end
+  end
+end
+
+local alpha = "fiTstSXPDcR92ge04UnyKJAGqxjCwZbhIk8lpu1Lz6OMa5BQr3d7YvVHWomEFN"
+local key = "k3rn3l_x9"
+local rev = {}
+for i = 1, 62 do rev[alpha:sub(i, i)] = i - 1 end
+
+local function kb(p)
+  return key:byte(p % #key + 1) + p
+end
+
+local function seal(s)
+  if #s % 2 == 1 then s = s .. " " end
+  local out = {}
+  for i = 1, #s, 2 do
+    local n = 0
+    for p = i - 1, i do
+      n = n * 256 + (s:byte(p + 1) + kb(p)) % 256
+    end
+    local c3 = n % 62
+    n = math.floor(n / 62)
+    local c2 = n % 62
+    local c1 = math.floor(n / 62)
+    out[#out + 1] = alpha:sub(c1 + 1, c1 + 1) .. alpha:sub(c2 + 1, c2 + 1) .. alpha:sub(c3 + 1, c3 + 1)
+  end
+  return table.concat(out)
+end
+
+local function unseal(t)
+  t = t:gsub("%s", "")
+  if #t == 0 or #t % 3 ~= 0 then return nil end
+  local out = {}
+  for i = 1, #t, 3 do
+    local a, b, c = rev[t:sub(i, i)], rev[t:sub(i + 1, i + 1)], rev[t:sub(i + 2, i + 2)]
+    if not (a and b and c) then return nil end
+    local n = a * 3844 + b * 62 + c
+    if n > 65535 then return nil end
+    local b2 = n % 256
+    local b1 = math.floor(n / 256)
+    local p = math.floor((i - 1) / 3) * 2
+    out[#out + 1] = string.char((b1 - kb(p)) % 256, (b2 - kb(p + 1)) % 256)
+  end
+  return table.concat(out)
+end
+
+local function to_json()
+  local st = {}
+  for _, n in ipairs(states) do st[#st + 1] = '"' .. n .. '":' .. obj(alist, aas[n]) end
+  local rage = obj(head, cfg, '"states":{' .. table.concat(st, ",") .. "}")
+  return '{"kernel":true,"visuals":' .. obj(vlist, cfg) .. ',"resolver":' .. obj(rlist, cfg) .. ',"rage":' .. rage .. "}"
+end
+
+local function pack()
+  return seal(to_json())
+end
+
+local function from_json(text)
+  local function say(m, ok) pcall(notify, "Config", m, 3, ok == true) end
+  if type(text) ~= "string" or text:gsub("%s", "") == "" then return say("Config is empty") end
+  local ok, data = pcall(json.parse, unseal(text) or text)
+  if not ok or type(data) ~= "table" then return say("Invalid json") end
+  if data.kernel ~= true then return say("Not a kernel config") end
+
+  local n = 0
+  local vis = type(data.visuals) == "table" and data.visuals or {}
+  for _, r in ipairs(vlist) do
+    local v
+    if r.t == "p" then
+      local c = vis[r.k]
+      if type(c) == "table" and type(c[1]) == "number" and type(c[2]) == "number" and type(c[3]) == "number" then
+        v = rgb(math.clamp(c[1], 0, 255), math.clamp(c[2], 0, 255), math.clamp(c[3], 0, 255))
+      end
+    else
+      v = check(r, vis[r.k])
+    end
+    if v ~= nil then cfg[r.k] = v; n = n + 1 end
+  end
+
+  local rg = type(data.rage) == "table" and data.rage or {}
+  for _, r in ipairs(head) do
+    local v = check(r, rg[r.k])
+    if v ~= nil then cfg[r.k] = v; n = n + 1 end
+  end
+  local rv = type(data.resolver) == "table" and data.resolver or {}
+  for _, r in ipairs(rlist) do
+    local v = check(r, rv[r.k])
+    if v ~= nil then cfg[r.k] = v; n = n + 1 end
+  end
+  local ss = type(rg.states) == "table" and rg.states or {}
+  for _, name in ipairs(states) do
+    local src = ss[name]
+    if type(src) == "table" then
+      for _, r in ipairs(alist) do
+        local v = check(r, src[r.k])
+        if v ~= nil then aas[name][r.k] = v; n = n + 1 end
+      end
+    end
+  end
+
+  loaded = nil
+  pcall(function() box:set(pack(), true) end)
+  say(("Imported %d settings"):format(n), true)
+end
+
+local chat_url = "http://78.154.103.2:10720"
+local chat_ch = "channel-kernel#0000"
+local chat_tok = "69491fc7a6cda6ed05ad0d180fa272d64f39af8b357ea3d8"
+
+local cc = { on = true }
+pcall(function()
+  local saved = database.read("kernel_chat")
+  if type(saved) == "table" and type(saved.on) == "boolean" then cc.on = saved.on end
+end)
+
+local clive = {}
+local chat_send, chat_build
+
+local function clean(s, n)
+  s = (s:gsub("%c", " "))
+  local ok, o = pcall(utf8.offset, s, n + 1)
+  return ok and o and s:sub(1, o - 1) or s
+end
+
+local function wrap(s, w)
+  local out, line = {}, ""
+  for piece in s:gmatch("%S+") do
+    local word = piece
+    while (utf8.len(word) or #word) > w do
+      if line ~= "" then
+        out[#out + 1] = line
+        line = ""
+      end
+      local o = utf8.offset(word, w + 1) or (w + 1)
+      out[#out + 1] = word:sub(1, o - 1)
+      word = word:sub(o)
+    end
+    if line == "" then
+      line = word
+    elseif (utf8.len(line) or #line) + 1 + (utf8.len(word) or #word) <= w then
+      line = line .. " " .. word
+    else
+      out[#out + 1] = line
+      line = word
+    end
+  end
+  if line ~= "" then out[#out + 1] = line end
+  return out
+end
+
+local live, secs = {}, {}
+
+local function new_sec(name, side)
+  local s = tab:new_section(name, side or "Left")
+  secs[#secs + 1] = s
+  return s
+end
+
+local function bind(k, el)
+  live[#live + 1] = { k = k, el = el }
+  return el
+end
+
+local function add(sec, r, v)
+  if r.t == "b" then return sec:new_toggle(r.n, v) end
+  if r.t == "c" then return sec:new_combobox(r.n, r.o, v) end
+  if r.t == "p" then return sec:new_colorpicker(r.n, v) end
+  return sec:new_slider(r.n, r.lo, r.hi, v, 0, r.u)
+end
+
+local pages = {}
+
+pages.main = function()
+  local s = new_sec("kernel's lua")
+  s:new_label("hi, " .. user)
+  s:new_label("you are using v1.2")
+
+  local c = new_sec("configs", "Right")
+  box = c:new_textbox("config json", "paste a config here", pack())
+  c:new_button("export", function()
+    local j = pack()
+    pcall(function() box:set(j, true) end)
+    pcall(setclipboard, j)
+    pcall(notify, "Config", "Config exported", 2, false)
+  end)
+  c:new_button("import", function()
+    local ok, text = pcall(function() return box:get() end)
+    if ok and type(text) == "string" then from_json(text) end
+  end)
+end
+
+pages.visuals = function()
+  local p = new_sec("prediction", "Right")
+  local r = new_sec("supportive rectangle")
+  for i, v in ipairs(vlist) do
+    bind(v.k, add(i <= 7 and p or r, v, cfg[v.k]))
+  end
+end
+
+pages.rage = function()
+  local a = new_sec("anti-aim")
+  local d = new_sec("defensive anti-aim", "Right")
+  local k = new_sec("kernel's resolver")
+  for _, r in ipairs(head) do bind(r.k, add(a, r, cfg[r.k])) end
+  for _, r in ipairs(rlist) do bind(r.k, add(k, r, cfg[r.k])) end
+  for _, r in ipairs(alist) do
+    local sec = (r.g == "d" or r.k == "def") and d or a
+    ed[#ed + 1] = { k = r.k, g = r.g, el = add(sec, r, r.d) }
+  end
+end
+
+pages.chat = function()
+  local m = new_sec("send", "Right")
+  for _, l in ipairs(wrap("if you want to get your own chat hosted on my server, dm kernel1ptrace(discord)", 32)) do m:new_label(l) end
+  clive[#clive + 1] = { k = "on", el = m:new_toggle("enabled", cc.on) }
+  local box = m:new_textbox("message", "type here", "")
+  m:new_button("send", function()
+    local ok, text = pcall(function() return box:get() end)
+    if ok and type(text) == "string" and chat_send(text) then
+      pcall(function() box:set("", true) end)
+    end
+  end)
+  chat_build()
+end
+
+local function sync()
+  for _, c in ipairs(live) do
+    local ok, v = pcall(function() return c.el:get() end)
+    if ok and v ~= nil then cfg[c.k] = v end
+  end
+  for _, c in ipairs(clive) do
+    local ok, v = pcall(function() return c.el:get() end)
+    if ok and type(v) == "boolean" then cc[c.k] = v end
+  end
+end
+
+local shown
+local function apply_page()
+  local cur = page_dd:get()
+  if cur == shown then return end
+  sync()
+  shown = cur
+  for _, s in ipairs(secs) do pcall(function() s:destroy() end) end
+  secs, live, ed, loaded = {}, {}, {}, nil
+  clive = {}
+  if pages[cur] then pages[cur]() end
+end
+apply_page()
+
+local size = Vector3.new(2.5, 4.8, 2.5)
+local ws = game:GetService("Workspace")
+local plrs = game:GetService("Players")
+local white = rgb(255, 255, 255)
+local trk = {}
+
+local rp_cache, rp_time = nil, -10
+
+local function rays()
+  local now = os.clock()
+  if rp_cache and now - rp_time < 0.3 then return rp_cache end
+  local ign = {}
+  for _, p in ipairs(plrs:GetPlayers()) do
+    if p.Character then ign[#ign + 1] = p.Character end
+  end
+  local rp = RaycastParams.new()
+  rp.FilterType = Enum.RaycastFilterType.Exclude
+  rp.FilterDescendantsInstances = ign
+  pcall(function() rp.RespectCanCollide = true end)
+  rp_cache, rp_time = rp, now
+  return rp
+end
+
+local function floor_y(x, y, z, rp)
+  local ok, hit = pcall(ws.Raycast, ws, Vector3.new(x, y + 3, z), Vector3.new(0, -500, 0), rp)
+  return ok and hit and hit.Position.Y or nil
+end
+
+local function est_vel(s, pos, now)
+  local h = s.hist
+  h[#h + 1] = { pos = pos, t = now }
+  while #h > 2 and now - h[2].t > 0.12 do table.remove(h, 1) end
+  local dt = now - h[1].t
+  if dt < 0.04 then return s.vel end
+  s.vel = s.vel:Lerp((pos - h[1].pos) / dt, 0.35)
+  return s.vel
+end
+
+local function get_vel(e, s, pos, now)
+  local est = est_vel(s, pos, now)
+  if cfg.apiv then
+    local ok, v = pcall(entity.get_player_velocity, e)
+    if ok and v and v.X == v.X and v.Y == v.Y and v.Z == v.Z and v.Magnitude < 300 then
+      if v.Magnitude > 0.5 or est.Magnitude < 1 then return v end
+    end
+  end
+  return est
+end
+
+local function trend(s, vel, ground, dt)
+  local sp = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+  local a = 1 - math.exp(-12 * dt)
+  if s.sp then s.dsp = s.dsp + ((sp - s.sp) / dt - s.dsp) * a end
+  s.sp = sp
+  s.stop = ground and s.dsp < -40 and sp <= 22.044
+  if sp > 3 then
+    local hd = math.atan2(vel.Z, vel.X)
+    if s.hd then
+      local diff = (hd - s.hd + math.pi) % (2 * math.pi) - math.pi
+      s.om = s.om + (math.clamp(diff / dt, -12, 12) - s.om) * a
+    end
+    s.hd = hd
+  else
+    s.hd = nil
+    s.om = s.om * 0.8
+  end
+end
+
+local function sim(s, pos, vel, ground, total, rp)
+  local steps = math.max(1, math.ceil(total * 64 - 1e-6))
+  local x, y, z = pos.X, pos.Y, pos.Z
+  local vy = vel.Y
+  local sp = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+  local dx, dz = 0, 0
+  if sp > 0.5 then dx, dz = vel.X / sp, vel.Z / sp else sp = 0 end
+  local om = s.om * cfg.curve / 100
+  local lx, ly, lz = x, y, z
+  local left = total
+
+  for i = 1, steps do
+    local h = math.min(1 / 64, left)
+    left = left - h
+
+    if ground then
+      vy = 0
+      if sp > 0 then
+        if s.stop then
+          sp = math.max(0, sp - math.max(sp, 8) * 26 * h)
+        else
+          sp = math.max(0, sp - math.max(sp, 5.552) * 5.5 * h)
+          if sp > 1 and sp < 20.044 then sp = sp + math.min(20.044 - sp, 5.72 * h * 20.044) end
+        end
+      end
+    else
+      if sp > 29 then sp = math.max(29, sp - (sp - 29) * 2 * h) end
+      if om ~= 0 and sp > 0 then
+        local c, sn = math.cos(om * h), math.sin(om * h)
+        dx, dz = dx * c - dz * sn, dx * sn + dz * c
+      end
+      y = y + (vy - 29.35 * h) * h
+      vy = vy - 58.7 * h
+    end
+
+    x = x + dx * sp * h
+    z = z + dz * sp * h
+
+    if i % 8 == 0 or i == steps then
+      local wx, wz = x - lx, z - lz
+      local wl = math.sqrt(wx * wx + wz * wz)
+      if wl > 0.05 then
+        local from = Vector3.new(lx, ly, lz)
+        local ok, hit = pcall(ws.Raycast, ws, from, Vector3.new(wx, 0, wz), rp)
+        if ok and hit then
+          local back = math.max((hit.Position - from).Magnitude - 1.25, 0)
+          x, z = lx + wx / wl * back, lz + wz / wl * back
+          sp = 0
+        end
+      end
+
+      local f = floor_y(x, math.max(y, ly), z, rp)
+      if f then
+        local gy = f + s.off
+        if ground then
+          if y - gy > 1.2 then
+            ground = false
+            vy = 0
+          elseif math.abs(y - gy) <= 2 then
+            y = gy
+          end
+        elseif y <= gy and vy <= 0 then
+          y = gy
+          ground = true
+          vy = 0
+        end
+      end
+      lx, ly, lz = x, y, z
+    end
+  end
+  return Vector3.new(x, y, z)
+end
+
+local function predict(dt)
+  if not cfg.pred then
+    trk = {}
+    return
+  end
+  dt = dt and dt > 0 and math.max(dt, 0.004) or 0.016
+  local now, ms = os.clock(), cfg.ms
+  if cfg.lat then pcall(function() ms = ms + client.latency() * 1000 end) end
+  local alpha = cfg.smooth <= 0 and 1 or 1 - math.exp(-cfg.smooth * dt)
+  local rp, seen = rays(), {}
+
+  for _, e in ipairs(entity.get_enemies()) do
+    local ok, pos = pcall(function()
+      if entity.is_alive(e) then return entity.get_player_position(e) end
+    end)
+    if ok and pos then
+      seen[e] = true
+      local s = trk[e]
+      if not s then
+        s = { hist = {}, vel = Vector3.new(0, 0, 0), om = 0, dsp = 0, off = 2.4 }
+        trk[e] = s
+      end
+      local okg, g = pcall(movement.is_grounded, e)
+      local ground = okg and g and true or false
+
+      local vel = get_vel(e, s, pos, now)
+      trend(s, vel, ground, dt)
+
+      if not s.tgt or now - s.tgt_t >= 0.033 then
+        if ground then
+          local f = floor_y(pos.X, pos.Y, pos.Z, rp)
+          if f then
+            local o = pos.Y - f
+            if o > 0.5 and o < 6 then s.off = s.off + (o - s.off) * 0.2 end
+          end
+        end
+        s.tgt = sim(s, pos, vel, ground, ms / 1000, rp)
+        s.tgt_t = now
+      end
+      local target = s.tgt
+      if not s.box or (s.box - target).Magnitude > 60 then
+        s.box = target
+      else
+        s.box = s.box:Lerp(target, alpha)
+      end
+      render3d.wire_box(CFrame.new(s.box), size, white, 0, true)
+      render3d.line(pos, s.box, white, 1, 0.6, true)
+    end
+  end
+  for e in pairs(trk) do
+    if not seen[e] then trk[e] = nil end
+  end
+end
+
+local accent = rgb(232, 160, 168)
+local bg, edge = rgb(46, 46, 46), rgb(70, 70, 70)
+local pbg, pbd = rgb(30, 30, 30), rgb(90, 90, 90)
+
+local function frame(parent, x, y, w, h, col, round)
+  local f = Instance.new("Frame")
+  f.BorderSizePixel = 0
+  f.Position = UDim2.new(x, 0, y, 0)
+  f.Size = UDim2.new(w, 0, h, 0)
+  if col then f.BackgroundColor3 = col else f.BackgroundTransparency = 1 end
+  if round then
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(round, 0)
+    c.Parent = f
+  end
+  f.Parent = parent
+  return f
+end
+
+local function stroke(f, th, col)
+  local s = Instance.new("UIStroke")
+  s.Thickness = th
+  s.Color = col
+  s.Parent = f
+  return s
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "supportive_rectangle"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 1000
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = game:GetService("CoreGui")
+
+local root = Instance.new("Frame")
+root.BackgroundTransparency = 1
+root.BorderSizePixel = 0
+root.Size = UDim2.new(0, 120, 0, 150)
+root.Parent = gui
+
+local fc = {}
+local face = frame(root, 0, 0, 1, 0.8, rgb(38, 38, 38), 0.14)
+stroke(face, 1, edge)
+fc.sl = stroke(frame(face, 0.14, 0.27, 0.30, 0.27, nil, 0.1), 2, accent)
+fc.sr = stroke(frame(face, 0.56, 0.27, 0.30, 0.27, nil, 0.1), 2, accent)
+fc.bridge = frame(face, 0.43, 0.385, 0.14, 0.022, accent)
+fc.pl = frame(face, 0.225, 0.34, 0.13, 0.13, accent, 0.5)
+fc.pr = frame(face, 0.645, 0.34, 0.13, 0.13, accent, 0.5)
+fc.dash = frame(face, 0.20, 0.38, 0.18, 0.05, accent, 0.5)
+fc.flat = frame(face, 0.34, 0.70, 0.32, 0.04, accent, 0.5)
+fc.smile = frame(face, 0.28, 0.61, 0.44, 0.22, nil)
+fc.smile.ClipsDescendants = true
+fc.disc = frame(fc.smile, 0, -1, 1, 2, accent, 0.5)
+fc.pill = frame(root, 0.1, 0.86, 0.8, 0.14, pbg, 0.5)
+stroke(fc.pill, 1, pbd)
+
+fc.lbl = Instance.new("TextLabel")
+fc.lbl.BackgroundTransparency = 1
+fc.lbl.Position = UDim2.new(0.05, 0, 0.2, 0)
+fc.lbl.Size = UDim2.new(0.9, 0, 0.6, 0)
+fc.lbl.TextScaled = true
+fc.lbl.Font = Enum.Font.GothamMedium
+fc.lbl.TextColor3 = white
+fc.lbl.Text = "GOOD JOB"
+fc.lbl.Parent = fc.pill
+
+local function set_accent(c)
+  accent = c
+  fc.sl.Color = c
+  fc.sr.Color = c
+  fc.bridge.BackgroundColor3 = c
+  fc.pl.BackgroundColor3 = c
+  fc.pr.BackgroundColor3 = c
+  fc.dash.BackgroundColor3 = c
+  fc.flat.BackgroundColor3 = c
+  fc.disc.BackgroundColor3 = c
+end
+
+local function apply_mood(m)
+  local happy = m ~= "normal"
+  fc.pl.Visible = m ~= "luck"
+  fc.dash.Visible = m == "luck"
+  fc.smile.Visible = happy
+  fc.flat.Visible = not happy
+  fc.pill.Visible = happy
+  if m == "job" then fc.lbl.Text = "GOOD JOB" elseif m == "luck" then fc.lbl.Text = "GOOD LUCK" end
+end
+apply_mood("normal")
+
+local mood, mood_until, luck_at = "normal", 0, nil
+local last_kill, last_round, last_hit = -10, -10, -10
+
+local function on_kill(now)
+  if now - last_kill < 0.75 then return end
+  last_kill = now
+  mood, mood_until = "job", now + 1.5
+end
+
+local function on_round(now)
+  if now - last_round < 2 then return end
+  last_round = now
+  luck_at = now + 5
+end
+
+client.set_event_callback("aim_hit", function(e)
+  local now = os.clock()
+  last_hit = now
+  if type(e) == "table" and e.health_remaining and e.health_remaining <= 0 then on_kill(now) end
+end)
+
+for _, name in ipairs({ "round_start", "round_prestart" }) do
+  pcall(client.set_event_callback, name, function() on_round(os.clock()) end)
+end
+
+local prev, lp_prev = {}, nil
+
+local function track(now)
+  local seen, revived, total = {}, 0, 0
+  for _, e in ipairs(entity.get_enemies()) do
+    total = total + 1
+    seen[e] = true
+    local a = entity.is_alive(e) and true or false
+    local p = prev[e]
+    if p == true and not a then
+      if cfg.r_any or now - last_hit < 1 then on_kill(now) end
+    elseif p == false and a then
+      revived = revived + 1
+    end
+    prev[e] = a
+  end
+  for e in pairs(prev) do
+    if not seen[e] then prev[e] = nil end
+  end
+
+  local lp = entity.get_local_player()
+  local alive = lp and entity.is_alive(lp) and true or false
+  local back = lp_prev == false and alive
+  lp_prev = alive
+  if back or (total > 0 and revived >= math.max(1, math.ceil(total / 2))) then on_round(now) end
+end
+
+local bx, by
+local drag, ox, oy = false, 0, 0
+local theta = math.rad(40)
+
+local function flat_buddy(now, dt)
+  local sw, sh = render.screen_size()
+  local k = cfg.r_size / 100
+  local w, h = 120 * k, 150 * k
+  if not bx then bx, by = sw / 2 - w / 2 + sw * 0.1, sh / 2 - h / 2 + sh * 0.12 end
+
+  local a, b = pcall(ui.is_menu_open)
+  local c, d = pcall(input.is_cursor_unlocked)
+  local can = (a and b) or (c and d)
+
+  local mx, my = input.get_pointer_position()
+  if drag then
+    if can and input.is_held() then
+      bx, by = mx - ox, my - oy
+    else
+      drag = false
+    end
+  elseif can and input.is_just_pressed() and mx >= bx and mx <= bx + w and my >= by and my <= by + h then
+    drag = true
+    ox, oy = mx - bx, my - by
+  end
+
+  if not drag then
+    theta = theta + (math.sin(now * 0.37) + 0.5 * math.sin(now * 0.91)) * 0.5 * dt
+    bx = bx + math.cos(theta) * cfg.r_drift * dt
+    by = by + math.sin(theta) * cfg.r_drift * dt
+  end
+
+  local nx = math.clamp(bx, 0, math.max(sw - w, 0))
+  local ny = math.clamp(by, 0, math.max(sh - h, 0))
+  if not drag and (nx ~= bx or ny ~= by) then theta = math.atan2(sh / 2 - ny, sw / 2 - nx) end
+  bx, by = nx, ny
+
+  root.Size = UDim2.new(0, w, 0, h)
+  root.Position = UDim2.new(0, bx, 0, by)
+end
+
+local cur
+
+local function my_pos()
+  local ok, p = pcall(function()
+    local lp = entity.get_local_player()
+    if lp and entity.is_alive(lp) then return entity.get_player_position(lp) end
+  end)
+  return ok and p or nil
+end
+
+local function clip(o, point, rp)
+  local d = point - o
+  if d.Magnitude < 0.01 then return point end
+  local ok, hit = pcall(function() return ws:Raycast(o, d, rp) end)
+  if ok and hit then return o + d.Unit * math.max((hit.Position - o).Magnitude - 1.6, 0) end
+  return point
+end
+
+local function draw_buddy(cx, cy, px, h, wk, gx, gy)
+  local x0, y0 = cx - px / 2, cy - px / 2
+  local th = math.max(1, px * 0.02)
+
+  render.rect_filled(x0, y0, px, px, bg, px * 0.14, 1)
+  render.rect(x0, y0, px, px, edge, px * 0.14, th, 2)
+
+  if h < 0.98 then
+    local bw = px * 0.32 * (1 - h)
+    local bh = math.max(1, px * 0.04 * (1 - h))
+    if bw > 0.5 then
+      render.rect_filled(x0 + px * 0.5 - bw / 2, y0 + px * 0.72 - bh / 2, bw, bh, accent, math.max(1, math.min(bh * 0.5, px * 0.02)), 3)
+    end
+  end
+  if h > 0.02 then
+    render.circle_filled(x0 + px * 0.5, y0 + px * 0.61, px * 0.22 * h, accent, 4)
+    render.rect_filled(x0 + px * 0.26, y0 + px * 0.39, px * 0.48, px * 0.225, bg, 0, 5)
+  end
+
+  render.rect_filled(x0 + px * 0.43, y0 + px * 0.385, px * 0.14, math.max(1, px * 0.022), accent, 0, 6)
+  render.rect(x0 + px * 0.14, y0 + px * 0.27, px * 0.30, px * 0.30, accent, px * 0.05, th, 7)
+  render.rect(x0 + px * 0.56, y0 + px * 0.27, px * 0.30, px * 0.30, accent, px * 0.05, th, 7)
+
+  local py = y0 + px * 0.405 + gy * px * 0.03
+  local pr = px * 0.065 * (1 - wk)
+  if pr > 0.5 then render.circle_filled(x0 + px * 0.29 + gx * px * 0.045, py, pr, accent, 8) end
+  render.circle_filled(x0 + px * 0.71 + gx * px * 0.045, py, px * 0.065, accent, 8)
+  if wk > 0.02 then
+    local dw, dh = px * 0.18 * wk, math.max(1, px * 0.05 * wk)
+    if dw > 0.5 then
+      render.rect_filled(x0 + px * 0.29 + gx * px * 0.027 - dw / 2, y0 + px * 0.405 + gy * px * 0.018 - dh / 2,
+        dw, dh, accent, math.max(1, math.min(dh * 0.5, px * 0.025)), 9)
+    end
+  end
+
+  if h > 0.02 then
+    local pw, ph = px * 0.8 * h, px * 0.11 * h
+    if pw > 2 and ph > 2 then
+      local qx, qy = x0 + px * 0.5 - pw / 2, y0 + px * 0.88
+      render.rect_filled(qx, qy, pw, ph, pbg, ph * 0.5, 10)
+      render.rect(qx, qy, pw, ph, pbd, ph * 0.5, 1, 11)
+      local ts = math.floor(ph * 0.62)
+      if ts >= 5 then
+        render.text(cx, qy + (ph - ts) * 0.5, mood == "job" and "GOOD JOB" or "GOOD LUCK", white, ts, true, true, 0, 12)
+      end
+    end
+  end
+end
+
+local fh, wink = 0, 0
+local wb_t, wb_want = 0, nil
+local gzx, gzy = 0, 0
+
+local function smooth(a, b, k, dt)
+  return a + (b - a) * (1 - math.exp(-k * dt))
+end
+
+local function world_buddy(now, dt)
+  local base = my_pos()
+  local cam = ws.CurrentCamera
+  if not base or not cam then return end
+
+  local rp = rays()
+  local o = base + Vector3.new(0, 1.5, 0)
+  local look = cam.CFrame.LookVector
+  local flat = Vector3.new(look.X, 0, look.Z)
+  flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+
+  local due = now - wb_t >= 0.05
+  if due or not wb_want then
+    wb_t = now
+    wb_want = clip(o, o + cam.CFrame.RightVector * 1.9 + flat * 3 + Vector3.new(0, 1, 0), rp)
+  end
+  local want = wb_want
+  if not cur or (cur - base).Magnitude > 25 then
+    cur = want
+  else
+    cur = cur:Lerp(want, 1 - math.exp(-6 * dt))
+  end
+  if due then cur = clip(o, cur, rp) end
+
+  local pos = cur + Vector3.new(0, math.sin(now * 1.6) * 0.35, 0)
+  local ok, sx, sy, on = pcall(render.world_to_screen, pos)
+  if not ok or not sx or not sy or on == false then return end
+
+  local sw, sh = render.screen_size()
+  local dist = (pos - cam.CFrame.Position).Magnitude
+  local focal = (sh * 0.5) / math.tan(math.rad(cam.FieldOfView) * 0.5)
+  local px = math.clamp(1.9 * (cfg.r_size / 100) * focal / math.max(dist, 0.5), 14, sh * 0.5)
+
+  local tx, ty = sw / 2, sh / 2
+  local okg, hx, hy, hon = pcall(render.world_to_screen, base + Vector3.new(0, 1.2, 0))
+  if okg and hx and hy and hon ~= false then tx, ty = hx, hy end
+  local ddx, ddy = tx - sx, ty - sy
+  local dl = ddx * ddx + ddy * ddy
+  if dl > 4 then
+    dl = math.sqrt(dl)
+    ddx, ddy = ddx / dl, ddy / dl
+  else
+    ddx, ddy = 0, 0
+  end
+  gzx, gzy = smooth(gzx, ddx, 10, dt), smooth(gzy, ddy, 10, dt)
+
+  draw_buddy(sx, sy, px, fh, wink, gzx, gzy)
+end
+
+local function aa_ui()
+  if #ed == 0 then return end
+  local sel = cfg.aa_state
+  local t = aas[sel]
+  if not t then return end
+
+  if loaded ~= sel then
+    loaded = sel
+    for _, c in ipairs(ed) do pcall(function() c.el:set(t[c.k], true) end) end
+  else
+    for _, c in ipairs(ed) do
+      local ok, v = pcall(function() return c.el:get() end)
+      if ok and v ~= nil then t[c.k] = v end
+    end
+  end
+
+  local shared = sel == "shared"
+  local reg = shared or not t.sh
+  local def = reg and t.def == true
+  for _, c in ipairs(ed) do
+    local v
+    if c.g == "s" then v = not shared elseif c.g == "r" then v = reg else v = def end
+    if c.v ~= v then
+      c.v = v
+      pcall(function() c.el:set_visible(v) end)
+    end
+  end
+end
+
+local function my_state()
+  local ok, ground = pcall(movement.is_grounded)
+  if ok and ground == false then return "in air" end
+  local okd, duck = pcall(movement.is_ducking)
+  if okd and duck then return "crouching" end
+  local oks, sp = pcall(movement.get_speed)
+  sp = (oks and type(sp) == "number") and sp or 0
+  if sp < 1 then return "standing" end
+  if sp <= 12 then return "slow-walking" end
+  return "walking"
+end
+
+local function eff(st)
+  local t = aas[st]
+  if st ~= "shared" and t and t.sh == false then return t end
+  return aas.shared
+end
+
+local df = { left = 0, nxt = 0, nxt_shift = 0, side = 1, n = 0, burst = false, shot = false, tick = -1, st = "shared", inv_cur = false, inv_at = 0, up_until = 0, lvl = false }
+
+local function cur_tick()
+  local ok, t = pcall(globals.tickcount)
+  if ok and type(t) == "number" then return t end
+  return math.floor(os.clock() * 64)
+end
+
+local function sway(t)
+  return math.sin(t * 0.35) * (df.eff and df.eff.amt or 0)
+end
+
+local function dmod(t)
+  local e = df.eff
+  if not e then return 0 end
+  local a, m = e.d_amt, e.d_yaw
+  if m == "flick" then return a * df.side end
+  if m == "spin" then return (t * (a / 4)) % 360 - 180 end
+  if m == "random" then return (math.random() * 2 - 1) * a end
+  return math.sin(t * 0.35) * a
+end
+
+-- jitter / random inverter: hold each side for a random number of ticks so the flip
+-- timing cannot be predicted from a fixed period
+local function inv_flip(e)
+  if df.n >= df.inv_at then
+    df.inv_cur = not df.inv_cur
+    df.inv_at = df.n + (e.inv == "random" and math.random(3, 12) or math.random(1, 3))
+  end
+  return df.inv_cur
+end
+
+-- true when the ragebot target is above our eyes
+local function aim_up()
+  local ok, t = pcall(rage.get_target)
+  if not ok or not t then return false end
+  local ap = t.aim_point or t.point
+  local mp = my_pos()
+  if not ap or not mp then return false end
+  return ap.Y - (mp.Y + 1.5) > 1
+end
+
+local function regular(e)
+  pcall(aa.override_pitch, df.lvl and "Zero" or e.pitch)
+  pcall(aa.override_yaw, e.yaw, "camera")
+  if e.mod == "Sway" then
+    pcall(aa.override_yaw_modifier, sway)
+  else
+    pcall(aa.override_yaw_modifier, e.mod, e.amt)
+  end
+  pcall(aa.override_body_yaw, e.body == true)
+  if e.body then
+    local inv = e.inv == "right"
+    if e.inv == "jitter" or e.inv == "random" then inv = inv_flip(e) end
+    pcall(aa.override_inverter, inv)
+    local ll, lr = e.lim_l, e.lim_r
+    if e.lim_rnd then
+      ll = ll * (0.6 + math.random() * 0.4)
+      lr = lr * (0.6 + math.random() * 0.4)
+    end
+    pcall(aa.override_desync_limits, math.min(ll, 84), math.min(lr, 84))
+  end
+  pcall(aa.override_fake_lag, e.lag == true)
+  if e.lag then
+    pcall(aa.override_fake_lag_limit, math.floor(e.lag_t))
+    pcall(aa.override_fake_lag_variability, e.lag_v)
+  end
+end
+
+local function defensive(e)
+  if not e.def then
+    df.left, df.shot = 0, false
+    return false
+  end
+  local now = os.clock()
+
+  if df.left <= 0 then
+    local fire
+    if e.d_trig == "always" then fire = true
+    elseif e.d_trig == "after shot" then fire = df.shot
+    else fire = now >= df.nxt end
+    if fire then
+      local rnd = e.d_rand
+      df.left = math.max(1, math.floor(e.d_dur) + (rnd and math.random(-1, 1) or 0))
+      df.side = rnd and (math.random() < 0.5 and 1 or -1) or -df.side
+      local gap = e.d_int / 1000 * (rnd and (0.7 + math.random() * 0.6) or 1)
+      df.nxt = now + gap
+      local sh = math.floor(e.d_shift)
+      -- shifting with an uncharged tickbase does nothing, so only shift when it is charged
+      local okc, ch = pcall(rage.is_double_tap_charged)
+      local charged = (not okc) or ch ~= false
+      if sh > 0 and charged and now >= df.nxt_shift then
+        df.nxt_shift = now + gap
+        pcall(rage.shift_ticks, sh)
+      end
+    end
+  end
+  df.shot = false
+  if df.left <= 0 then return false end
+
+  df.left = df.left - 1
+  if df.lvl then
+    pcall(aa.override_pitch, "Zero")
+  elseif e.d_pitch == "Jitter" then
+    pcall(aa.override_pitch, df.n % 2 == 0 and 89 or -89)
+  else
+    pcall(aa.override_pitch, e.d_pitch)
+  end
+  pcall(aa.override_yaw, 180, "camera")
+  pcall(aa.override_yaw_modifier, dmod)
+  if e.d_des then
+    pcall(aa.override_body_yaw, true)
+    pcall(aa.override_inverter, df.side > 0)
+    pcall(aa.override_desync_limits, 84, 84)
+  end
+  if e.d_lag then
+    pcall(aa.override_fake_lag, true)
+    pcall(aa.override_fake_lag_limit, math.floor(e.d_lag_t))
+  end
+  if df.left == 0 and e.d_unch then pcall(aa.unchoke) end
+  return true
+end
+
+local active = false
+local function release()
+  if active then
+    pcall(aa.reset)
+    active = false
+  end
+  df.left, df.burst = 0, false
+end
+
+local function step()
+  local t = cur_tick()
+  if t == df.tick then return end
+  df.tick = t
+
+  if not cfg.aa_on then
+    df.shot = false
+    release()
+    return
+  end
+  local st = my_state()
+  local e = eff(st)
+  df.st, df.eff = st, e
+  if e.up_fix and aim_up() then df.up_until = os.clock() + 0.2 end
+  df.lvl = e.up_fix == true and os.clock() < df.up_until
+  df.n = df.n + 1
+  active = true
+  df.burst = defensive(e)
+  if not df.burst then regular(e) end
+end
+
+client.set_event_callback("aim_fire", function() df.shot = true end)
+pcall(function() events.on_tick(function() pcall(step) end) end)
+
+local rs_tick, rs_stop, rs_info
+
+do
+  local rst = {}
+  local MAXD, LBY1, LBYP, LBYW = 84, 0.22, 1.1, 0.06
+  local MOVE, JIT, FLICK = 1.2, 4.6, 100
+  local MISS_T, MISS_TOL, HIT_T = 6, 9, 5
+  local HOR = { 0, 1, -1, 2, -2 }
+  local ARM, LEAN, MAXP, TOL = 1.5, 0.45, 70, 0.4
+  -- LEARN_W: how much the learned hit rate counts vs the fixed candidate order
+  -- FS_SIGN: flip to -1 if the freestand candidate turns out backwards on your game
+  local LEARN_W, FS_SIGN = 0.5, 1
+  local RING = 32
+  -- modifier periods we test for: Center/Jitter/Offset = 2, 3-Way = 3, 5-Way = 5
+  local PER = { 2, 3, 5 }
+  local HOLD = { moving = true, lby_flick = true, no_desync = true, defensive_hold = true, no_eye = true, warmup = true }
+
+  local function clk()
+    local ok, t = pcall(globals.curtime)
+    if ok and type(t) == "number" then return t end
+    return os.clock()
+  end
+
+  local function n180(a) return ((a + 180) % 360) - 180 end
+  local function sgn(v) return v >= 0 and 1 or -1 end
+
+  local function slot_of(p)
+    if type(p) == "table" then p = p.slot or p.player or p.target or p end
+    local ok, s = pcall(entity.get_player_slot, p)
+    if ok and s ~= nil then return s end
+    return p
+  end
+
+  -- per-player learned stats, survive death/respawn so side habits carry over
+  local prof = {}
+  local function get_prof(id)
+    local p = prof[id]
+    if not p then
+      p = {}
+      prof[id] = p
+    end
+    return p
+  end
+
+  local function bucket(off)
+    local a = math.abs(off)
+    local tier = (a < 12 and 0) or (a < 40 and 1) or (a < 70 and 2) or 3
+    if tier == 0 then return 0 end
+    return tier * sgn(off)
+  end
+
+  -- laplace-smoothed hit rate of this offset bucket, 0.5 when nothing is known
+  local function score_of(p, off)
+    local s = p[bucket(off)]
+    if not s then return 0.5 end
+    return (s.h + 1) / (s.h + s.m + 2)
+  end
+
+  local function learn(p, off, hit)
+    if off == nil then return end
+    local b = bucket(off)
+    local s = p[b]
+    if not s then
+      s = { h = 0, m = 0 }
+      p[b] = s
+    end
+    if hit then s.h = s.h + 1 else s.m = s.m + 1 end
+    if s.h + s.m > 24 then s.h, s.m = s.h * 0.5, s.m * 0.5 end
+  end
+
+  local function new_st(id)
+    return {
+      prof = get_prof(id), fs = 0, fs_t = 0, good = nil,
+      misses = 0, miss_ring = {}, shots = {}, last_off = 0, mem = nil, side = 1,
+      moving = false, next_lby = 0, last_eye = nil, def = 0,
+      ring = {}, stale = 0, seen = 0, amp = 0, h = 1, dpath = false, dec = nil, dec_t = -100, miss_t = 0,
+      off = 0, tw = 0, mode = "none", rand = false, ap = {}, dead = false,
+    }
+  end
+
+  -- wipes the short-term state (history, misses, hold timers) but keeps what we
+  -- learned about this player (good offset, hit-rate profile) across rounds
+  local function soft_reset(st)
+    st.ring, st.stale, st.seen, st.amp = {}, 0, 0, 0
+    st.misses, st.miss_ring, st.shots = 0, {}, {}
+    st.moving, st.next_lby, st.last_eye, st.def = false, 0, nil, 0
+    st.h, st.dpath, st.rand, st.mem = 1, false, false, nil
+    st.dec, st.dec_t = nil, -100
+    st.ap = {}
+  end
+
+  local function get_st(id)
+    local s = rst[id]
+    if not s then
+      s = new_st(id)
+      rst[id] = s
+    end
+    return s
+  end
+
+  local function read_eye(e, an)
+    local ok, pitch, yaw = pcall(entity.get_player_angles_deg, e)
+    if ok and type(yaw) == "number" and yaw == yaw then
+      return yaw, (type(pitch) == "number" and pitch == pitch) and pitch or nil
+    end
+    if an and an.eye_angles_y then return an.eye_angles_y, nil end
+    return nil, nil
+  end
+
+  local function read_tw(e, eye, an)
+    local ok, t = pcall(entity.get_player_twist_deg, e)
+    if ok and type(t) == "number" and t == t then return t end
+    if an and an.goal_feet_yaw and eye then return n180(eye - an.goal_feet_yaw) end
+    return nil
+  end
+
+  local function read_speed(e)
+    local ok, s = pcall(movement.get_speed, e)
+    if ok and type(s) == "number" then return s end
+    local ok2, s2 = pcall(entity.get_player_speed, e)
+    return ok2 and s2 or 0
+  end
+
+  local function push(st, tw, ey, tick)
+    local rg = st.ring
+    local last = rg[#rg]
+    local fresh = not last or last.tw ~= tw or last.ey ~= ey
+    rg[#rg + 1] = { tw = tw, ey = ey, t = tick }
+    if #rg > RING then table.remove(rg, 1) end
+    -- the enemy only updates every few ticks while choking, stale counts those repeats
+    if fresh then st.stale = math.max(0, st.stale - 1) else st.stale = math.min(12, st.stale + 1) end
+  end
+
+  local function quant(a, q)
+    local m = #a
+    if m == 0 then return math.huge end
+    table.sort(a)
+    return a[math.max(1, math.min(m, math.floor(m * q + 0.5)))]
+  end
+
+  -- The enemy's net twist is two things added together:
+  --   slow part  = body yaw (+-limit, flips with the inverter, jitter option flips it every ~4 ticks)
+  --   fast part  = yaw modifier (Center / Jitter / Offset / 3-Way / 5-Way repeat every few ticks)
+  -- Reading the raw twist only shows the sum, which is why combined jitter looked random.
+  -- This splits them: find the modifier period, learn its value per tick phase, subtract it,
+  -- then what is left is the body yaw and its flip timing. Both parts can then be predicted.
+  local function decompose(st)
+    local rg = st.ring
+    local n = #rg
+    if n < 10 then return nil end
+    local tw, tk = {}, {}
+    for i = 1, n do tw[i], tk[i] = rg[i].tw, rg[i].t end
+
+    -- steady per-tick drift on the twist means a Spin modifier
+    local diffs, cpy = {}, {}
+    for i = 2, n do
+      local d = n180(tw[i] - tw[i - 1])
+      diffs[i - 1], cpy[i - 1] = d, d
+    end
+    local md = quant(cpy, 0.5)
+    if math.abs(md) > 3 then
+      local ok = 0
+      for _, d in ipairs(diffs) do
+        if math.abs(d - md) < 3 then ok = ok + 1 end
+      end
+      if ok / #diffs > 0.8 then
+        return { kind = "spin", slope = md, tw = tw[n], tcur = tk[n], amp = math.abs(md), per = 0, flipping = false }
+      end
+    end
+
+    -- which period repeats best, after taking out a trailing mean of that length
+    local best
+    for _, p in ipairs(PER) do
+      if n >= p * 4 then
+        local M, absm = {}, {}
+        for i = p, n do
+          local s = 0
+          for j = i - p + 1, i do s = s + tw[j] end
+          M[i] = tw[i] - s / p
+          absm[#absm + 1] = math.abs(M[i])
+        end
+        local errs = {}
+        for i = 2 * p, n do errs[#errs + 1] = math.abs(M[i] - M[i - p]) end
+        local e, amp = quant(errs, 0.4), quant(absm, 0.5)
+        if best == nil or e < best.e - 0.5 then best = { p = p, e = e, amp = amp, M = M } end
+      end
+    end
+
+    local p, kind, Mph = 1, "none", { [0] = 0 }
+    if best and best.amp >= JIT * 0.6 then
+      p = best.p
+      kind = (best.e > best.amp * 0.5) and "rand" or "mod"
+      if kind == "mod" then
+        local bk = {}
+        for ph = 0, p - 1 do bk[ph] = {} end
+        for i = p, n do
+          local b = bk[tk[i] % p]
+          b[#b + 1] = best.M[i]
+        end
+        Mph = {}
+        for ph = 0, p - 1 do
+          local v = quant(bk[ph], 0.5)
+          Mph[ph] = (v == math.huge) and 0 or v
+        end
+      end
+    end
+
+    -- slow series: twist with the modifier taken out
+    local Dsl = {}
+    for i = 1, n do
+      if kind == "mod" then
+        Dsl[i] = tw[i] - (Mph[tk[i] % p] or 0)
+      elseif kind == "rand" then
+        local s, c = 0, 0
+        for j = math.max(1, i - 5), i do
+          s = s + tw[j]
+          c = c + 1
+        end
+        Dsl[i] = s / c
+      else
+        Dsl[i] = tw[i]
+      end
+    end
+
+    local lastsgn, flips = 0, {}
+    local dp, dn, cp, cn = 0, 0, 0, 0
+    for i = 1, n do
+      local d = Dsl[i]
+      local s = (d > JIT and 1) or (d < -JIT and -1) or 0
+      if s > 0 then
+        dp, cp = dp + d, cp + 1
+      elseif s < 0 then
+        dn, cn = dn + d, cn + 1
+      end
+      if s ~= 0 then
+        if lastsgn ~= 0 and s ~= lastsgn then flips[#flips + 1] = tk[i] end
+        lastsgn = s
+      end
+    end
+
+    -- body yaw flip timing: constant spacing means we can call the next flip
+    local per = 0
+    if #flips >= 3 then
+      local ivs, sorted = {}, {}
+      for i = 2, #flips do
+        ivs[#ivs + 1] = flips[i] - flips[i - 1]
+        sorted[#sorted + 1] = flips[i] - flips[i - 1]
+      end
+      local med = quant(sorted, 0.5)
+      local okc = true
+      for _, v in ipairs(ivs) do
+        if math.abs(v - med) > 1 then okc = false end
+      end
+      if okc and med >= 2 then per = med end
+    end
+
+    local dpos = cp > 0 and dp / cp or (cn > 0 and -dn / cn or 0)
+    local dneg = cn > 0 and dn / cn or -dpos
+    return {
+      kind = kind, p = p, amp = (kind == "none") and 0 or best.amp, M = Mph,
+      Dcur = Dsl[n], Dpos = dpos, Dneg = dneg, sgn = lastsgn,
+      per = per, lf = flips[#flips], tcur = tk[n], flipping = #flips >= 2,
+    }
+  end
+
+  -- predicted net twist at absolute tick T, plus the twist if the body yaw side flips instead
+  local function pred_tw(dec, T)
+    if dec.kind == "spin" then
+      local v = n180(dec.tw + dec.slope * (T - dec.tcur))
+      return v, v
+    end
+    local D = dec.Dcur
+    local flipped = (dec.sgn > 0) and dec.Dneg or dec.Dpos
+    if dec.per > 0 then
+      local a = math.floor((T - dec.lf) / dec.per + 1e-6)
+      local b = math.floor((dec.tcur - dec.lf) / dec.per + 1e-6)
+      if (a - b) % 2 == 1 then D, flipped = flipped, D end
+    end
+    local M = 0
+    if dec.kind == "mod" then M = dec.M[T % dec.p] or 0 end
+    return n180(D + M), n180(flipped + M)
+  end
+
+  local function banned(st, off, now)
+    for i = #st.miss_ring, 1, -1 do
+      local m = st.miss_ring[i]
+      if now - m.t > MISS_T then
+        table.remove(st.miss_ring, i)
+      elseif math.abs(n180(off - m.off)) < MISS_TOL then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function torso(off)
+    return -off + math.clamp(0.7 * off, -55, 55)
+  end
+
+  local function head_sep(a, b, pitch)
+    local lean = math.rad(LEAN * math.clamp(math.abs(pitch), 0, MAXP))
+    local d = math.rad(n180(torso(a) - torso(b)))
+    return 2 * ARM * math.sin(lean) * math.abs(math.sin(d / 2))
+  end
+
+  local function pick(st, cands, now, exempt)
+    local ranked = {}
+    for i, c in ipairs(cands) do
+      if (i == 1 and exempt) or not banned(st, c.off, now) then
+        local prior = 1 - (i - 1) * 0.1
+        local sc = prior * (1 - LEARN_W) + score_of(st.prof, c.off) * LEARN_W
+        if i == 1 and exempt then sc = sc + 10 end
+        ranked[#ranked + 1] = { c = c, s = sc, i = i }
+      end
+    end
+    if #ranked == 0 then return cands[1].off, cands[1].mode, nil end
+    table.sort(ranked, function(a, b)
+      if a.s ~= b.s then return a.s > b.s end
+      return a.i < b.i
+    end)
+    local o1, m1, o2 = ranked[1].c.off, ranked[1].c.mode, nil
+    for k = 2, #ranked do
+      if math.abs(ranked[k].c.off - o1) >= 20 then
+        o2 = ranked[k].c.off
+        break
+      end
+    end
+    return o1, m1, o2
+  end
+
+  -- which side of the enemy's head is covered from where we stand: 1 / -1, 0 = unknown or both same
+  local function freestand(e)
+    local mp = my_pos()
+    if not mp then return 0 end
+    local okh, hp = pcall(entity.get_player_hitbox_position, e, "head")
+    if not okh or not hp then return 0 end
+    local eye = mp + Vector3.new(0, 1.5, 0)
+    local d = Vector3.new(eye.X - hp.X, 0, eye.Z - hp.Z)
+    if d.Magnitude < 1 then return 0 end
+    local side = Vector3.new(-d.Z, 0, d.X).Unit * 1.6
+    local rp = rays()
+    local function blocked(from)
+      local ok, hit = pcall(function() return ws:Raycast(from, eye - from, rp) end)
+      return ok and hit ~= nil
+    end
+    local a, b = blocked(hp + side), blocked(hp - side)
+    if a == b then return 0 end
+    return a and 1 or -1
+  end
+
+  local function head_ok()
+    local ok, t = pcall(rage.get_target)
+    if not ok or not t then return true end
+    local p = t.part_name
+    return p == nil or string.find(string.lower(tostring(p)), "head") ~= nil
+  end
+
+  local function compromise(st, o1, m1, o2, pitch, now)
+    if o2 == nil or pitch == nil or not head_ok() then return o1, m1 end
+    if head_sep(o1, o2, pitch) <= TOL then return o1, m1 end
+    local m = (o1 + o2) / 2
+    if math.max(head_sep(m, o1, pitch), head_sep(m, o2, pitch)) <= TOL and not banned(st, m, now) then
+      return m, "cmp_" .. m1
+    end
+    return o1, m1
+  end
+
+  local function resolve(st, e, an, now, tick)
+    st.rand, st.dpath = false, false
+
+    local eye, pitch = read_eye(e, an)
+    if eye == nil then return nil, "no_eye" end
+
+    if read_speed(e) > MOVE then
+      st.moving = true
+      st.next_lby = now + LBY1
+      st.last_eye = eye
+      if #st.ring > 0 then st.ring = {} end
+      st.dec = nil
+      return 0, "moving"
+    end
+    if st.moving then
+      st.moving = false
+      st.next_lby = now + LBY1
+    end
+
+    if st.next_lby > 0 and st.next_lby <= now then
+      if now - st.next_lby < LBYW then
+        st.last_eye = eye
+        return 0, "lby_flick"
+      end
+      st.next_lby = now + LBYP
+    end
+
+    -- a defensive flick is a jump that is clearly bigger than the enemy's normal modifier swing,
+    -- so heavy jitter no longer counts as a defensive on every tick
+    local jump = st.last_eye ~= nil and math.abs(n180(eye - st.last_eye)) or 0
+    st.last_eye = eye
+    local lim = math.max(FLICK, st.amp * 2 + 45)
+    if jump > lim then
+      st.def = 2
+    elseif st.def > 0 then
+      st.def = st.def - 1
+    end
+    if st.def > 0 then
+      if st.good ~= nil then return st.good, "defensive_hold" end
+      return nil, "defensive"
+    end
+
+    -- sample every tick, seen or not, so the history is warm the moment they show up
+    local tw = read_tw(e, eye, an)
+    if tw ~= nil then
+      push(st, tw, eye, tick)
+      st.tw = tw
+    end
+    st.seen = st.seen + 1
+
+    -- first ticks of a round: use what we learned about this player instead of waiting
+    if cfg.rs_pre and st.seen < 4 and st.good ~= nil then return st.good, "warmup" end
+
+    local vd = 0
+    if an and an.eye_angles_y and an.goal_feet_yaw then
+      vd = n180(an.eye_angles_y - an.goal_feet_yaw)
+    end
+
+    local dec = nil
+    if cfg.rs_dec then
+      dec = st.dec
+      if (dec == nil and #st.ring >= 10) or tick - st.dec_t >= 4 then
+        dec = decompose(st)
+        st.dec, st.dec_t = dec, tick
+      end
+    else
+      st.dec = nil
+    end
+    if dec then st.amp = dec.amp end
+
+    local unknown = tw == nil and an == nil
+    local has = (tw ~= nil and math.abs(tw) >= 6.9) or math.abs(vd) >= 8.6
+      or (dec ~= nil and (dec.kind ~= "none" or dec.flipping))
+    if not (has or st.misses ~= 0 or (unknown and cfg.rs_pre)) then
+      st.side = 1
+      return tw or 0, "no_desync"
+    end
+
+    local pitch_ok = pitch
+
+    if dec ~= nil and (dec.kind ~= "none" or dec.flipping) and st.stale <= 3 then
+      st.dpath = true
+      st.rand = dec.kind == "rand" or (dec.flipping and dec.per == 0)
+      local T = tick + math.max(0, cfg.rs_lead + HOR[st.h])
+      local pt, alt = pred_tw(dec, T)
+      local fixed = dec.per > 0
+      local mode = fixed and "dec_fixed" or ("dec_" .. dec.kind)
+      local function c(v) return math.clamp(math.floor(-v + 0.5), -MAXD, MAXD) end
+      local cands = {
+        { off = c(pt), mode = mode },
+        { off = c(alt), mode = "dec_alt" },
+        { off = c(dec.Dcur), mode = "dec_slow" },
+        { off = MAXD, mode = "dec_max_pos" },
+        { off = -MAXD, mode = "dec_max_neg" },
+        { off = 0, mode = "dec_zero" },
+      }
+      local exempt = (fixed or not dec.flipping) and dec.kind ~= "rand" and st.misses < 3
+      local o1, m1, o2 = pick(st, cands, now, exempt)
+      if exempt then return o1, m1 end
+      return compromise(st, o1, m1, o2, pitch_ok, now)
+    end
+
+    local base = (tw ~= nil and math.abs(tw) >= 71.6) and MAXD or 58
+
+    local off0, mode0
+    if tw == nil or math.abs(tw) < 6.9 then
+      if vd > 14.3 then
+        st.side, off0, mode0 = -1, -base, "vdelta_invert"
+      elseif vd < -14.3 then
+        st.side, off0, mode0 = 1, base, "vdelta_direct"
+      else
+        off0, mode0 = st.side * base, unknown and "prior" or "stand_default"
+      end
+    else
+      off0 = math.clamp(math.floor(-tw + 0.5), -MAXD, MAXD)
+      st.side = (tw > 0) and -1 or 1
+      mode0 = "net_twist_exact"
+    end
+
+    local bs = st.side
+    local flip = (math.abs(off0) >= 10) and -off0 or (-bs * base)
+    local cands = {}
+
+    if now - st.fs_t > 0.15 then
+      st.fs, st.fs_t = freestand(e), now
+    end
+
+    local mem = st.mem
+    if mem and now - mem.t < HIT_T then
+      local o = mem.off
+      if tw ~= nil and math.abs(tw) >= 6.9 and mem.sign ~= 0 and sgn(tw) ~= mem.sign then o = -o end
+      cands[#cands + 1] = { off = o, mode = "memory_hit" }
+    end
+    cands[#cands + 1] = { off = off0, mode = mode0 }
+    cands[#cands + 1] = { off = flip, mode = "flip_exact" }
+    if st.fs ~= 0 then cands[#cands + 1] = { off = st.fs * FS_SIGN * base, mode = "freestand" } end
+    cands[#cands + 1] = { off = bs * MAXD, mode = "max_84" }
+    cands[#cands + 1] = { off = -bs * MAXD, mode = "max_inv_84" }
+    cands[#cands + 1] = { off = 0, mode = "center_zero" }
+    cands[#cands + 1] = { off = bs * 29, mode = "low_29" }
+    cands[#cands + 1] = { off = bs * 58, mode = "side_58" }
+    cands[#cands + 1] = { off = -bs * 58, mode = "side_inv_58" }
+
+    local o1, m1, o2 = pick(st, cands, now, false)
+    if m1 == "memory_hit" then return o1, m1 end
+    return compromise(st, o1, m1, o2, pitch_ok, now)
+  end
+
+  local function apply(e, st, off, baim, safe)
+    local a = st.ap
+    if off == nil then
+      if a.forced then
+        pcall(plist.reset, e)
+        st.ap = {}
+        a = st.ap
+      end
+    else
+      if not a.forced then
+        pcall(plist.set, e, "Force body yaw", true)
+        pcall(plist.set, e, "Override yaw", nil)
+        a.forced = true
+      end
+      if a.off == nil or math.abs(a.off - off) > 0.25 then
+        pcall(plist.set, e, "Override yaw offset", off)
+        a.off = off
+      end
+    end
+    if a.baim ~= baim then
+      pcall(plist.set, e, "Override prefer body aim", baim and "Force" or "-")
+      a.baim = baim
+    end
+    if a.safe ~= safe then
+      pcall(plist.set, e, "Override safe point", safe and "Force" or "-")
+      a.safe = safe
+    end
+  end
+
+  local function drop(e, st)
+    local a = st.ap
+    if a.forced or a.baim ~= nil or a.safe ~= nil then pcall(plist.reset, e) end
+    st.ap = {}
+    st.mode = "limited"
+  end
+
+  local was, tk = false, -1
+
+  rs_stop = function(force)
+    if was or force then
+      pcall(plist.reset_all)
+      rst = {}
+      was = false
+    end
+  end
+
+  rs_tick = function()
+    if not cfg.rs_on then
+      rs_stop()
+      return
+    end
+    local t = cur_tick()
+    if t == tk then return end
+    tk = t
+    was = true
+
+    local now = clk()
+
+    local list = {}
+    for _, e in ipairs(entity.get_enemies()) do
+      local id = slot_of(e)
+      if entity.is_alive(e) then
+        list[#list + 1] = { e = e, id = id, d = 0 }
+      else
+        -- keep the learned state, only clear the overrides and short-term history
+        local s = rst[id]
+        if s and not s.dead then
+          pcall(plist.reset, e)
+          soft_reset(s)
+          s.dead = true
+        end
+      end
+    end
+
+    local lim = cfg.rs_lim and #list > cfg.rs_max
+    if lim then
+      local mp, tid = my_pos(), nil
+      pcall(function()
+        local tg = rage.get_target()
+        tid = tg and tg.slot
+      end)
+      for _, v in ipairs(list) do
+        local ok2, p = pcall(entity.get_player_position, v.e)
+        v.d = (ok2 and p and mp) and (p - mp).Magnitude or math.huge
+        if v.id == tid then v.d = -1 end
+      end
+      table.sort(list, function(a, b) return a.d < b.d end)
+    end
+
+    for i, v in ipairs(list) do
+      pcall(function()
+        local st = get_st(v.id)
+        st.dead = false
+        if lim and i > cfg.rs_max then
+          drop(v.e, st)
+          return
+        end
+        local off, mode = resolve(st, v.e, entity.get_anim_state(v.e), now, t)
+        st.mode = mode
+        if off ~= nil then
+          st.off = off
+          if not HOLD[mode] then st.good = off end
+        end
+
+        -- no more forced baim / safepoint just because a flick happened: that made the
+        -- ragebot wait for a safe shot and was the main source of the shot delay
+        if st.misses > 0 and now - st.miss_t > 4 then
+          st.misses, st.miss_ring = 0, {}
+        end
+        -- target above us: body is usually behind the ledge, forcing baim/safe point
+        -- there means the ragebot never finds a shot
+        local above = false
+        local mp = my_pos()
+        local okp, ep = pcall(entity.get_player_position, v.e)
+        if mp and okp and ep and ep.Y - mp.Y > 2.5 then above = true end
+        local rnd = st.rand
+        local ba = cfg.rs_baim
+        local baim = not above and ((ba > 0 and st.misses >= ba) or (rnd and st.misses >= 1))
+        apply(v.e, st, off, baim, cfg.rs_safe and rnd and st.misses >= 1 and not above)
+      end)
+    end
+  end
+
+  rs_info = function()
+    local ok, t = pcall(rage.get_target)
+    if ok and t and t.slot ~= nil then return rst[t.slot] end
+  end
+
+  local function parse(a, b, c)
+    if type(a) == "table" then return slot_of(a.target or a.player or a.slot), a.id, a.reason end
+    return slot_of(a), nil, type(c) == "string" and c or nil
+  end
+
+  client.set_event_callback("aim_fire", function(a, b, c)
+    pcall(function()
+      local id, sid = parse(a, b, c)
+      local st = rst[id]
+      if not st then return end
+      st.last_off = st.off
+      if sid ~= nil then st.shots[sid] = st.off end
+    end)
+  end)
+
+  client.set_event_callback("aim_hit", function(a, b, c)
+    pcall(function()
+      local id, sid = parse(a, b, c)
+      local st = rst[id]
+      if not st then return end
+      local off = (sid ~= nil and st.shots[sid]) or st.last_off
+      if sid ~= nil then st.shots[sid] = nil end
+      st.misses = 0
+      st.miss_ring = {}
+      learn(st.prof, off, true)
+      st.mem = { off = off, t = clk(), sign = (math.abs(st.tw) >= 6.9) and sgn(st.tw) or 0 }
+    end)
+  end)
+
+  client.set_event_callback("aim_miss", function(a, b, c)
+    pcall(function()
+      local id, sid, why = parse(a, b, c)
+      local st = rst[id]
+      if not st then return end
+      local off = (sid ~= nil and st.shots[sid]) or st.last_off
+      if sid ~= nil then st.shots[sid] = nil end
+      if why ~= nil and why ~= "resolver" then return end
+      learn(st.prof, off, false)
+      st.misses = st.misses + 1
+      st.miss_t = clk()
+      st.miss_ring[#st.miss_ring + 1] = { off = off, t = clk() }
+      if #st.miss_ring > 5 then table.remove(st.miss_ring, 1) end
+      -- a miss on a predicted pattern means our timing was off by a tick or two
+      if st.dpath then st.h = (st.h % #HOR) + 1 end
+    end)
+  end)
+end
+
+pcall(function() events.on_tick(function() pcall(rs_tick) end) end)
+
+local function res_ind()
+  if not cfg.rs_on or not cfg.rs_ind then return end
+  local s = rs_info()
+  if not s then
+    pcall(render.indicator, 200, 200, 200, 255, "RES: idle")
+    return
+  end
+  local hot = s.rand or s.misses > 0
+  local r, g, bl = hot and 240 or 200, hot and 60 or 200, hot and 70 or 200
+  pcall(render.indicator, r, g, bl, 255, "RES: " .. s.mode)
+  pcall(render.indicator, r, g, bl, 255, ("OFF: %+d° MISS: %d"):format(math.floor(s.off + 0.5), s.misses))
+end
+
+local function indicator()
+  if not cfg.aa_on then return end
+  local b = df.burst
+  local r, g, bl = b and 240 or 200, b and 60 or 200, b and 70 or 200
+  pcall(render.indicator, r, g, bl, 255, "AA: " .. df.st)
+  if df.eff and df.eff.def then
+    pcall(render.indicator, r, g, bl, 255, b and "DEF: BURST" or "DEF: IDLE")
+  end
+end
+
+local shown_mood, cur_mode
+local trk_t = 0
+
+local function rect_tick(dt)
+  dt = dt and dt > 0 and dt or 0.016
+  local now = os.clock()
+
+  if not cfg.r_on then
+    gui.Enabled = false
+    luck_at, cur_mode = nil, nil
+    return
+  end
+
+  if now - trk_t >= 0.05 then
+    trk_t = now
+    pcall(track, now)
+  end
+
+  if mood ~= "normal" and now >= mood_until then mood = "normal" end
+  if luck_at and now >= luck_at then
+    luck_at = nil
+    mood, mood_until = "luck", now + 3
+  end
+  if mood ~= shown_mood then
+    shown_mood = mood
+    apply_mood(mood)
+  end
+
+  fh = smooth(fh, mood ~= "normal" and 1 or 0, 10, dt)
+  wink = smooth(wink, mood == "luck" and 1 or 0, 10, dt)
+
+  local c = cfg.r_col
+  if c then
+    local ok, na = pcall(function() return accent:Lerp(c, 1 - math.exp(-8 * dt)) end)
+    if ok and na then set_accent(na) end
+  end
+
+  local m = cfg.r_mode
+  if m ~= cur_mode then
+    cur_mode = m
+    drag = false
+    gui.Enabled = m ~= "mode 2"
+  end
+  if m == "mode 2" then world_buddy(now, dt) else flat_buddy(now, dt) end
+end
+
+local msgs, last, fails = {}, 0, 0
+local busy, sending, nxt, sent_at, busy_at = false, false, 0, -10, 0
+local stat, dirty, saved_on = "connecting", true, cc.on
+local msec
+
+local function chat_status(s)
+  if s ~= stat then stat, dirty = s, true end
+end
+
+local function chat_req(method, path, body)
+  local ok, res = pcall(request, {
+    Url = chat_url .. path,
+    Method = method,
+    Headers = { ["X-Channel"] = chat_ch, ["X-Token"] = chat_tok, ["Content-Type"] = "application/json" },
+    Body = body,
+  })
+  if ok and type(res) == "table" then return res end
+  return nil, tostring(res)
+end
+
+chat_build = function()
+  dirty = false
+  if msec then
+    pcall(function() msec:destroy() end)
+    for i, v in ipairs(secs) do
+      if v == msec then table.remove(secs, i) break end
+    end
+  end
+  msec = new_sec("chat - " .. stat)
+  if #msgs == 0 then msec:new_label("no messages yet") end
+  for i = #msgs, 1, -1 do
+    for _, l in ipairs(wrap(msgs[i].name .. ": " .. msgs[i].text, 32)) do msec:new_label(l) end
+  end
+end
+
+local function chat_poll()
+  local now = os.clock()
+  if busy then
+    if now - busy_at < 10 then return end
+    busy = false
+    chat_status("error timeout")
+  end
+  if now < nxt then return end
+  busy, busy_at, nxt = true, now, now + 1
+
+  task.spawn(function()
+    pcall(function()
+      local res, err = chat_req("GET", "/v1/messages?since=" .. last)
+      local code = res and res.StatusCode or 0
+      if code == 200 then
+        local ok, data = pcall(json.parse, res.Body)
+        if ok and type(data) == "table" and data.ok == true and type(data.messages) == "table" then
+          if data.reset == true then msgs, last, dirty = {}, 0, true end
+          for i, m in ipairs(data.messages) do
+            if i > 50 then break end
+            if type(m) == "table" and type(m.id) == "number" and m.id > last and type(m.text) == "string" then
+              local name = type(m.name) == "string" and m.name or "?"
+              msgs[#msgs + 1] = { id = m.id, name = clean(name, 24), text = clean(m.text, 200) }
+              last, dirty = m.id, true
+            end
+          end
+          while #msgs > 10 do table.remove(msgs, 1) end
+          fails = 0
+          return chat_status("online")
+        end
+      end
+
+      fails = fails + 1
+      if code == 401 then
+        chat_status("bad token")
+        nxt = os.clock() + 30
+      elseif code == 429 then
+        nxt = os.clock() + 2
+      else
+        local why = res and (code .. " " .. tostring(res.StatusMessage or res.Error or "")) or tostring(err or "no response")
+        chat_status("error " .. why:sub(1, 48))
+        nxt = os.clock() + math.min(10, 2 ^ math.min(fails, 4))
+      end
+    end)
+    busy = false
+  end)
+end
+
+chat_send = function(text)
+  text = (tostring(text or ""):gsub("%c", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+  if not cc.on then
+    pcall(notify, "Chat", "Enable chat first", 3, false)
+    return false
+  end
+  if text == "" or sending or os.clock() - sent_at < 1 then return false end
+  sending, sent_at = true, os.clock()
+
+  task.spawn(function()
+    pcall(function()
+      local res = chat_req("POST", "/v1/send", json.stringify({ name = user, text = clean(text, 200) }))
+      local code = res and res.StatusCode or 0
+      if code == 200 then
+        nxt = 0
+      elseif code == 429 then
+        pcall(notify, "Chat", "Slow down", 2, false)
+      elseif code == 401 then
+        chat_status("bad token")
+      else
+        pcall(notify, "Chat", "Send failed (" .. code .. ")", 3, false)
+      end
+    end)
+    sending = false
+  end)
+  return true
+end
+
+local function chat_tick()
+  if cc.on ~= saved_on then
+    saved_on = cc.on
+    pcall(function()
+      database.write("kernel_chat", { on = cc.on })
+      database.flush()
+    end)
+  end
+  if not cc.on or shown ~= "chat" then return end
+  if dirty then chat_build() end
+  chat_poll()
+end
+
+local ui_t = 0
+local dr_t = 0
+
+client.set_event_callback("paint", function(dt)
+  local now = os.clock()
+  if now - ui_t >= 0.07 then
+    ui_t = now
+    pcall(sync)
+    pcall(apply_page)
+    pcall(aa_ui)
+  end
+  -- visuals are cleared and redrawn together, so they can be capped without flicker
+  -- (set the cap to 240 to redraw every frame)
+  local cap = cfg.vcap
+  if cap >= 240 or now - dr_t >= 1 / cap then
+    local ddt = math.min(now - dr_t, 0.1)
+    dr_t = now
+    pcall(render3d.clear)
+    pcall(render.clear)
+    pcall(predict, ddt)
+    pcall(rect_tick, ddt)
+    pcall(indicator)
+    pcall(res_ind)
+  end
+  pcall(step)
+  pcall(rs_tick)
+  pcall(chat_tick)
+end)
+
+client.set_event_callback("shutdown", function()
+  pcall(function() render3d.clear() end)
+  pcall(render.clear)
+  pcall(function() gui:Destroy() end)
+  pcall(release)
+  pcall(rs_stop, true)
+  trk = {}
+end)
